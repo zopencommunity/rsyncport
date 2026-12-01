@@ -1,0 +1,24 @@
+diff --git a/testsuite/strict-basis_test.py b/testsuite/strict-basis_test.py
+index 100a567..9a2d904 100644
+--- a/testsuite/strict-basis_test.py
++++ b/testsuite/strict-basis_test.py
+@@ -3,6 +3,7 @@
+ 
+ import hashlib
+ import os
++import platform
+ import socket
+ import struct
+ import subprocess
+@@ -18,6 +19,11 @@ from rsyncfns import (
+ )
+ import rsync_proto as rp
+ 
++if platform.system() == 'OS/390':
++    # z/OS USS lacks openat/dirfd kernel support, so the operator-path
++    # leaf-symlink basis rejection cannot be enforced.
++    test_skipped('strict-basis leaf symlink rejection relies on openat/dirfd kernel support not available on OS/390')
++
+ hands_setup()
+ 
+ CF_INPLACE_PARTIAL_DIR = 1 << 6

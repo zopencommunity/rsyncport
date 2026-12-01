@@ -1,0 +1,22 @@
+diff --git a/testsuite/relative-source-ancestor_test.py b/testsuite/relative-source-ancestor_test.py
+index 3864ede..96dd996 100644
+--- a/testsuite/relative-source-ancestor_test.py
++++ b/testsuite/relative-source-ancestor_test.py
+@@ -2,10 +2,16 @@
+ """Explicit source directory symlinks remain transfer roots."""
+ 
+ import os
++import platform
+ import pwd
+ import subprocess
+ 
+-from rsyncfns import SCRATCHDIR, rsync_argv, test_fail
++from rsyncfns import SCRATCHDIR, rsync_argv, test_fail, test_skipped
++
++if platform.system() == 'OS/390':
++    # z/OS USS lacks openat/dirfd kernel support, so --confine-root cannot
++    # enforce that files-from cannot follow a trusted link outside the root.
++    test_skipped('files-from confine-root symlink confinement relies on openat/dirfd kernel support not available on OS/390')
+ 
+ real = SCRATCHDIR / 'real'
+ source = real / 'My_Documents'
