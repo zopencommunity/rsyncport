@@ -23,31 +23,36 @@ index 9276c65..ae7af6a 100644
  extern int relative_paths;
  extern int implied_dirs;
  extern int ignore_perishable;
-@@ -232,6 +239,7 @@ static int scan_dir_prefix_len;
- 
+@@ -457,28 +464,32 @@
  static int scan_link_stat(const char *path, STRUCT_STAT *stp, int follow_dirlinks)
  {
 +#ifdef AT_FDCWD
  	/* Use the held scan fd only for a single component directly inside the
  	 * scanned dir, and only when am_root >= 0 (link_stat_at folds in no
  	 * fake-super %stat xattr; link_stat does so via get_stat_xattr, a no-op
-@@ -241,16 +249,19 @@ static int scan_link_stat(const char *path, STRUCT_STAT *stp, int follow_dirlink
+ 	 * once am_root >= 0). */
+ 	if (scan_dirfd >= 0 && am_root >= 0 && !filesfrom_owner_walk_active()
+ 	 && strncmp(path, scan_dir_prefix, scan_dir_prefix_len) == 0
  	 && path[scan_dir_prefix_len] == '/'
  	 && strchr(path + scan_dir_prefix_len + 1, '/') == NULL)
  		return link_stat_at(scan_dirfd, path + scan_dir_prefix_len + 1, stp, follow_dirlinks);
 +#endif
+ 	if (filesfrom_owner_walk_active())
+ 		return filesfrom_link_stat(path, stp, follow_dirlinks);
  	return link_stat(path, stp, follow_dirlinks);
  }
  
  static int scan_readlink(const char *path, char *linkbuf, size_t bufsiz)
  {
 +#ifdef AT_FDCWD
- 	if (scan_dirfd >= 0 && am_root >= 0
+ 	if (scan_dirfd >= 0 && am_root >= 0 && !filesfrom_owner_walk_active()
  	 && strncmp(path, scan_dir_prefix, scan_dir_prefix_len) == 0
  	 && path[scan_dir_prefix_len] == '/'
  	 && strchr(path + scan_dir_prefix_len + 1, '/') == NULL)
  		return do_readlink_atfd(scan_dirfd, path + scan_dir_prefix_len + 1, linkbuf, bufsiz);
 +#endif
+ 	if (filesfrom_owner_walk_active())
+ 		return filesfrom_readlink(path, linkbuf, bufsiz);
  	return do_readlink(path, linkbuf, bufsiz);
  }
  
