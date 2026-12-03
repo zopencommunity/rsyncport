@@ -1,0 +1,15 @@
+diff --git a/testsuite/aligned_overflow_test.py b/testsuite/aligned_overflow_test.py
+index 3007341..89146a8 100755
+--- a/testsuite/aligned_overflow_test.py
++++ b/testsuite/aligned_overflow_test.py
+@@ -156,7 +156,9 @@ try:
+     )
+     receiver.send_data(buf)
+ 
+-    rc = proc.wait(timeout=240)
++    # z/OS: the 2 GiB rolling-checksum scan under --debug=deltasum1 can
++    # exceed 240s on a loaded shared CI LPAR; allow 10 minutes.
++    rc = proc.wait(timeout=600)
+     t.join(timeout=5)
+ finally:
+     if csock is not None:

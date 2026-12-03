@@ -1,5 +1,5 @@
 diff --git a/testsuite/rsyncfns.py b/testsuite/rsyncfns.py
-index 15f294e..2e80653 100644
+index 0cb473e..0102549 100644
 --- a/testsuite/rsyncfns.py
 +++ b/testsuite/rsyncfns.py
 @@ -202,6 +202,42 @@ def test_skipped(msg: str) -> 'None':
@@ -113,7 +113,39 @@ index 15f294e..2e80653 100644
          return False
      test_fail(
          f"port {port} was claimed for this run but something is still bound "
-@@ -1572,8 +1645,12 @@ def cp_touch(src, dst) -> 'None':
+@@ -594,13 +667,30 @@ def claim_free_port(preferred: int) -> int:
+     if not _reaped_stale:
+         _reaped_stale = True
+         _reap_stale_daemons()
+-    candidates = [preferred] + [preferred + off for off in (1000, 2000, 3000, 4000)]
++    candidates = [preferred] + [preferred + off for off in
++                                (1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000)]
+     for port in candidates:
+         if not 1024 < port < 65536:
+             continue
+         fcntl.lockf(_port_lock_fd, fcntl.LOCK_EX, 1, port)
+         if _probe_bindable(port, fatal=False):
+             return port
++    # Every fixed candidate is squatted.  On z/OS (and any shared CI box
++    # without PR_SET_PDEATHSIG) orphaned daemons from killed test runs can
++    # outlive their registry and permanently hold the fixed ports, and the
++    # workspace (with the pid registry) may itself have been deleted, so
++    # the reaper cannot find them.  Fall back to an OS-assigned ephemeral
++    # port instead of failing the test: start_test_daemon() owns both the
++    # bind and the URL it hands back, so any free port works.
++    sock = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
++    try:
++        sock.bind(('127.0.0.1', 0))
++        port = sock.getsockname()[1]
++    finally:
++        sock.close()
++    fcntl.lockf(_port_lock_fd, fcntl.LOCK_EX, 1, port)
++    if _probe_bindable(port, fatal=False):
++        return port
+     test_fail(
+         f"no usable TCP port near {preferred}: every candidate "
+         f"({', '.join(str(p) for p in candidates)}) is bound by something "
+@@ -1578,8 +1668,12 @@ def cp_touch(src, dst) -> 'None':
      if os.path.isdir(dst):
          dst = os.path.join(dst, os.path.basename(src))
      st = os.stat(dst, follow_symlinks=False)
@@ -128,7 +160,7 @@ index 15f294e..2e80653 100644
  
  
  def build_symlinks() -> 'None':
-@@ -2463,7 +2540,8 @@ def hardlink_symlinks_supported(where=None) -> bool:
+@@ -2469,7 +2563,8 @@ def hardlink_symlinks_supported(where=None) -> bool:
              # ENOSPC, EMLINK, EIO or a quota refusal would otherwise be reported
              # as a capability difference and quietly reshape the caller's
              # expectations, so let those propagate.
