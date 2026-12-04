@@ -53,8 +53,8 @@ index b15aa1a..8d8e8f5 100644
  #include <sys/param.h>
  #endif
  
-@@ -410,6 +423,22 @@ enum delret {
- #endif
+@@ -427,6 +427,22 @@ enum delret {
+ #undef O_DIRECTORY
  #endif
  
 +#ifdef __MVS__

@@ -1,8 +1,8 @@
 diff --git a/syscall.c b/syscall.c
-index 5e92edc..4318330 100644
+index dd41da8..88f1385 100644
 --- a/syscall.c
 +++ b/syscall.c
-@@ -632,6 +632,71 @@ struct create_time {
+@@ -840,6 +840,71 @@ struct create_time {
  
  #define RETURN_ERROR_IF_RO_OR_LO RETURN_ERROR_IF(read_only || list_only, EROFS)
  
@@ -74,7 +74,7 @@ index 5e92edc..4318330 100644
  /* A NULL path reaching one of the path-forwarding wrappers below is always a
   * caller bug; reject it rather than forwarding NULL to libc.  Also quiets the
   * static analyzer's interprocedural nonnull false positives. */
-@@ -730,9 +795,12 @@ int do_symlink(const char *lnk, const char *path)
+@@ -938,9 +1003,12 @@ int do_symlink(const char *lnk, const char *path)
  	 * and write the lnk into it. */
  	if (am_root < 0) {
  		int ok, len = strlen(lnk);
@@ -88,7 +88,7 @@ index 5e92edc..4318330 100644
  		ok = write(fd, lnk, len) == len;
  		if (close(fd) < 0)
  			ok = 0;
-@@ -828,13 +896,16 @@ int do_symlink_at(const char *lnk, const char *path)
+@@ -1036,13 +1104,16 @@ int do_symlink_at(const char *lnk, const char *path)
  		int len = strlen(lnk);
  		int fd = openat(dfd, bname,
  				O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
@@ -106,7 +106,7 @@ index 5e92edc..4318330 100644
  		ret = (write(fd, lnk, len) == len) ? 0 : -1;
  		if (close(fd) < 0)
  			ret = -1;
-@@ -1176,8 +1247,13 @@ int do_mknod(const char *pathname, mode_t mode, dev_t dev)
+@@ -1384,8 +1455,13 @@ int do_mknod(const char *pathname, mode_t mode, dev_t dev)
  
  	/* For --fake-super, we create a normal file with mode 0600. */
  	if (am_root < 0) {
@@ -122,7 +122,7 @@ index 5e92edc..4318330 100644
  			return -1;
  		return 0;
  	}
-@@ -1188,12 +1264,12 @@ int do_mknod(const char *pathname, mode_t mode, dev_t dev)
+@@ -1396,12 +1472,12 @@ int do_mknod(const char *pathname, mode_t mode, dev_t dev)
  	 * type-specific primitive.  That capability is filesystem-dependent, so
  	 * it is decided per call -- not cached, not probed at build time. */
  #ifdef HAVE_MKNOD
@@ -137,7 +137,7 @@ index 5e92edc..4318330 100644
  #endif
  #ifdef HAVE_SYS_UN_H
  	if (S_ISSOCK(mode)) {
-@@ -1342,13 +1418,16 @@ int do_mknod_at(const char *pathname, mode_t mode, dev_t dev)
+@@ -1550,13 +1626,16 @@ int do_mknod_at(const char *pathname, mode_t mode, dev_t dev)
  		 * file creation. */
  		int fd = openat(dfd, bname,
  				O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
@@ -155,7 +155,7 @@ index 5e92edc..4318330 100644
  		ret = (close(fd) < 0) ? -1 : 0;
  		e = errno;
  		if (owns) close(dfd);
-@@ -1463,6 +1542,7 @@ int do_rmdir_at(const char *pathname)
+@@ -1671,6 +1750,7 @@ int do_rmdir_at(const char *pathname)
  
  int do_open(const char *pathname, int flags, mode_t mode)
  {
@@ -163,7 +163,7 @@ index 5e92edc..4318330 100644
  	RETURN_ERROR_IF_NULL(pathname);
  	if (flags != O_RDONLY) {
  		RETURN_ERROR_IF(dry_run, 0);
-@@ -1474,7 +1554,16 @@ int do_open(const char *pathname, int flags, mode_t mode)
+@@ -1682,7 +1762,16 @@ int do_open(const char *pathname, int flags, mode_t mode)
  		flags |= O_NOATIME;
  #endif
  
@@ -181,7 +181,7 @@ index 5e92edc..4318330 100644
  }
  
  /*
-@@ -1575,7 +1664,7 @@ int do_chmod(const char *path, mode_t mode)
+@@ -1783,7 +1872,7 @@ int do_chmod(const char *path, mode_t mode)
  	switch (switch_step) {
  #ifdef HAVE_LCHMOD
  	case 0:
@@ -190,7 +190,7 @@ index 5e92edc..4318330 100644
  			break;
  		if (errno == ENOSYS)
  			switch_step++;
-@@ -1587,7 +1676,7 @@ int do_chmod(const char *path, mode_t mode)
+@@ -1795,7 +1884,7 @@ int do_chmod(const char *path, mode_t mode)
  		if (S_ISLNK(mode)) {
  # if defined HAVE_SETATTRLIST
  			struct attrlist attrList;
@@ -199,7 +199,21 @@ index 5e92edc..4318330 100644
  
  			memset(&attrList, 0, sizeof attrList);
  			attrList.bitmapcount = ATTR_BIT_MAP_COUNT;
-@@ -1600,7 +1689,7 @@ int do_chmod(const char *path, mode_t mode)
+@@ -1804,13 +1893,21 @@ int do_chmod(const char *path, mode_t mode)
+ 				break;
+ 			if (errno == ENOTSUP)
+ 				code = 1;
++# elif defined __MVS__
++			/* z/OS has no lchmod and no setattrlist, but the kernel does
++			 * support fchmodat(AT_FDCWD, ..., AT_SYMLINK_NOFOLLOW) for
++			 * changing symlink permissions (verified on z/OS 2.5).  rsync.h
++			 * undefines the AT_* macros to disable the dirfd confinement
++			 * paths, so use the z/OS fcntl.h values directly here. */
++			code = fchmodat(-100 /* AT_FDCWD */, path,
++					mode & CHMOD_BITS, 0x100 /* AT_SYMLINK_NOFOLLOW */);
+ # elif defined AT_FDCWD && defined AT_SYMLINK_NOFOLLOW
+ 			code = fchmodat(AT_FDCWD, path, mode & CHMOD_BITS, AT_SYMLINK_NOFOLLOW);
+ # else
  			code = 1;
  # endif
  		} else
@@ -208,7 +222,7 @@ index 5e92edc..4318330 100644
  		break;
  	}
  	if (code != 0 && (preserve_perms || preserve_executability))
-@@ -2047,7 +2136,7 @@ int do_mkdir(char *path, mode_t mode)
+@@ -2257,7 +2354,7 @@ int do_mkdir(char *path, mode_t mode)
  	RETURN_ERROR_IF_RO_OR_LO;
  	RETURN_ERROR_IF_NULL(path);
  	trim_trailing_slashes(path);
@@ -217,7 +231,7 @@ index 5e92edc..4318330 100644
  }
  
  /*
-@@ -2138,7 +2227,7 @@ int do_mkstemp(char *template, mode_t perms)
+@@ -2348,7 +2445,7 @@ int do_mkstemp(char *template, mode_t perms)
  		int fd = mkstemp(template);
  		if (fd == -1)
  			return -1;
@@ -226,7 +240,7 @@ index 5e92edc..4318330 100644
  			int errno_save = errno;
  			close(fd);
  			unlink(template);
-@@ -2146,7 +2235,10 @@ int do_mkstemp(char *template, mode_t perms)
+@@ -2356,7 +2453,10 @@ int do_mkstemp(char *template, mode_t perms)
  			return -1;
  		}
  #if defined HAVE_SETMODE && O_BINARY
@@ -238,7 +252,7 @@ index 5e92edc..4318330 100644
  #endif
  		return fd;
  	}
-@@ -2157,6 +2249,34 @@ int do_mkstemp(char *template, mode_t perms)
+@@ -2367,6 +2467,34 @@ int do_mkstemp(char *template, mode_t perms)
  #endif
  }
  
@@ -273,7 +287,7 @@ index 5e92edc..4318330 100644
  int do_stat(const char *path, STRUCT_STAT *st)
  {
  	RETURN_ERROR_IF_NULL(path);
-@@ -2180,6 +2300,7 @@ int do_lstat(const char *path, STRUCT_STAT *st)
+@@ -2390,6 +2518,7 @@ int do_lstat(const char *path, STRUCT_STAT *st)
  	return do_stat(path, st);
  #endif
  }
@@ -281,7 +295,7 @@ index 5e92edc..4318330 100644
  
  /*
    Symlink-race-safe variants of do_stat() / do_lstat() for receiver-
-@@ -2269,6 +2390,7 @@ int do_lstat_at(const char *path, STRUCT_STAT *st)
+@@ -2479,6 +2608,7 @@ int do_lstat_at(const char *path, STRUCT_STAT *st)
  #endif
  }
  
@@ -289,7 +303,7 @@ index 5e92edc..4318330 100644
  int do_fstat(int fd, STRUCT_STAT *st)
  {
  #ifdef USE_STAT64_FUNCS
-@@ -2277,6 +2399,7 @@ int do_fstat(int fd, STRUCT_STAT *st)
+@@ -2487,6 +2617,7 @@ int do_fstat(int fd, STRUCT_STAT *st)
  	return fstat(fd, st);
  #endif
  }
@@ -297,7 +311,7 @@ index 5e92edc..4318330 100644
  
  OFF_T do_lseek(int fd, OFF_T offset, int whence)
  {
-@@ -2717,6 +2840,14 @@ int do_open_nofollow(const char *pathname, int flags)
+@@ -2927,6 +3058,14 @@ int do_open_nofollow(const char *pathname, int flags)
  	}
  #endif
  
@@ -312,7 +326,7 @@ index 5e92edc..4318330 100644
  	return fd;
  }
  
-@@ -3176,11 +3307,31 @@ int secure_relative_open(const char *basedir, const char *relpath, int flags, mo
+@@ -3394,11 +3533,31 @@ int secure_relative_open(const char *basedir, const char *relpath, int flags, mo
  #if !defined(O_NOFOLLOW) || !defined(O_DIRECTORY) || !defined(AT_FDCWD)
  	// really old system, all we can do is live with the risks
  	if (!basedir) {
@@ -346,7 +360,7 @@ index 5e92edc..4318330 100644
  #else
  	int dirfd = AT_FDCWD;	/* anchor for the relpath walk (owned unless AT_FDCWD) */
  	int hops = SECURE_OPEN_MAXSYMLINKS;	/* shared symlink-hop budget */
-@@ -3707,7 +3858,7 @@ int do_mkdir_atfd(int dfd, const char *name, mode_t mode)
+@@ -3956,7 +4115,7 @@ int do_mkdir_atfd(int dfd, const char *name, mode_t mode)
  #ifdef AT_FDCWD
  	if (dry_run) return 0;
  	RETURN_ERROR_IF_RO_OR_LO;
@@ -355,7 +369,7 @@ index 5e92edc..4318330 100644
  #else
  	(void)dfd; (void)name; (void)mode;
  	errno = ENOSYS;
-@@ -3762,7 +3913,7 @@ int do_fchmod(int fd, mode_t mode)
+@@ -4011,7 +4170,7 @@ int do_fchmod(int fd, mode_t mode)
  {
  	if (dry_run) return 0;
  	RETURN_ERROR_IF_RO_OR_LO;
@@ -364,7 +378,7 @@ index 5e92edc..4318330 100644
  }
  #endif
  
-@@ -3824,6 +3975,7 @@ int do_utimensat_atfd(int dfd, const char *name, STRUCT_STAT *stp)
+@@ -4073,6 +4232,7 @@ int do_utimensat_atfd(int dfd, const char *name, STRUCT_STAT *stp)
  int do_open_atfd(int dfd, const char *name, int flags, mode_t mode)
  {
  #ifdef AT_FDCWD
@@ -372,7 +386,7 @@ index 5e92edc..4318330 100644
  	if (flags != O_RDONLY) {
  		RETURN_ERROR_IF(dry_run, 0);
  		RETURN_ERROR_IF_RO_OR_LO;
-@@ -3832,7 +3984,16 @@ int do_open_atfd(int dfd, const char *name, int flags, mode_t mode)
+@@ -4081,7 +4241,16 @@ int do_open_atfd(int dfd, const char *name, int flags, mode_t mode)
  	if (open_noatime)
  		flags |= O_NOATIME;
  #endif
@@ -390,7 +404,7 @@ index 5e92edc..4318330 100644
  #else
  	(void)dfd; (void)name; (void)flags; (void)mode;
  	errno = ENOSYS;
-@@ -3854,9 +4015,12 @@ int do_symlink_atfd(const char *lnk, int dfd, const char *name)
+@@ -4103,9 +4272,12 @@ int do_symlink_atfd(const char *lnk, int dfd, const char *name)
  		int len = strlen(lnk);
  		int ok;
  		int fd = openat(dfd, name, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
@@ -404,7 +418,7 @@ index 5e92edc..4318330 100644
  		ok = write(fd, lnk, len) == len;
  		if (close(fd) < 0)
  			ok = 0;
-@@ -3880,9 +4044,12 @@ int do_mknod_atfd(int dfd, const char *name, mode_t mode, dev_t dev)
+@@ -4129,9 +4301,12 @@ int do_mknod_atfd(int dfd, const char *name, mode_t mode, dev_t dev)
  	if (am_root < 0) {
  		/* --fake-super: regular empty placeholder file (O_NOFOLLOW). */
  		int fd = openat(dfd, name, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW,
@@ -418,7 +432,7 @@ index 5e92edc..4318330 100644
  		return (close(fd) < 0) ? -1 : 0;
  	}
  
-@@ -3891,12 +4058,12 @@ int do_mknod_atfd(int dfd, const char *name, mode_t mode, dev_t dev)
+@@ -4140,12 +4315,12 @@ int do_mknod_atfd(int dfd, const char *name, mode_t mode, dev_t dev)
  	 * older Darwin has mknod() but not mknodat(), so keying off the former
  	 * compiles a call that then fails to link (#161). */
  #ifdef HAVE_MKNODAT

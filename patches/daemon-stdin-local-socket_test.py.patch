@@ -1,0 +1,35 @@
+diff --git a/testsuite/daemon-stdin-local-socket_test.py b/testsuite/daemon-stdin-local-socket_test.py
+index fc240ad..883f6d6 100644
+--- a/testsuite/daemon-stdin-local-socket_test.py
++++ b/testsuite/daemon-stdin-local-socket_test.py
+@@ -1,6 +1,7 @@
+ #!/usr/bin/env python3
+ """A local stdin socket must not make a standalone daemon enter inetd mode."""
+ 
++import errno
+ import socket
+ 
+ from rsyncfns import (
+@@ -20,6 +21,22 @@ conf = write_daemon_conf([
+ ])
+ port = claim_free_port(12979)
+ 
++# Runtime capability check (mirrors can_bind_specific_port): some z/OS
++# security policies allow binding but deny listen() on TCP ports (e.g. a
++# shared CI LPAR where only approved services may listen).  This test
++# starts a real listening daemon, so skip rather than fail there.
++_probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
++try:
++    _probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
++    _probe.bind(('127.0.0.1', port))
++    _probe.listen(1)
++except OSError as e:
++    if e.errno in (errno.EACCES, errno.EPERM):
++        test_skipped('System security policy restricts listening on ports')
++    raise
++finally:
++    _probe.close()
++
+ try:
+     parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+ except (OSError, ValueError) as e:

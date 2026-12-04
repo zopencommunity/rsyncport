@@ -1,8 +1,8 @@
 diff --git a/Makefile.in b/Makefile.in
-index 801e864..85ead5b 100644
+index 3a5d509..2e41e80 100644
 --- a/Makefile.in
 +++ b/Makefile.in
-@@ -54,7 +54,11 @@ popt_OBJS= popt/popt.o  popt/poptconfig.o \
+@@ -55,7 +55,11 @@ popt_OBJS= popt/popt.o  popt/poptconfig.o \
  	popt/popthelp.o popt/poptparse.o popt/poptint.o
  OBJS=$(OBJS1) $(OBJS2) $(OBJS3) $(DAEMON_OBJ) $(LIBOBJ) @BUILD_ZLIB@ @BUILD_POPT@
  
@@ -15,7 +15,7 @@ index 801e864..85ead5b 100644
  
  # Programs we must have to run the test cases
  CHECK_PROGS = rsync$(EXEEXT) tls$(EXEEXT) getgroups$(EXEEXT) getfsdev$(EXEEXT) \
-@@ -194,7 +198,7 @@ tls$(EXEEXT): $(TLS_OBJ)
+@@ -235,7 +239,7 @@ tls$(EXEEXT): $(TLS_OBJ)
  	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TLS_OBJ) $(LIBS)
  
  testrun$(EXEEXT): testrun.o
@@ -24,7 +24,7 @@ index 801e864..85ead5b 100644
  
  getgroups$(EXEEXT): getgroups.o
  	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ getgroups.o $(LIBS)
-@@ -202,7 +206,7 @@ getgroups$(EXEEXT): getgroups.o
+@@ -243,7 +247,7 @@ getgroups$(EXEEXT): getgroups.o
  getfsdev$(EXEEXT): getfsdev.o
  	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ getfsdev.o $(LIBS)
  
@@ -33,3 +33,14 @@ index 801e864..85ead5b 100644
  trimslash$(EXEEXT): $(TRIMSLASH_OBJ)
  	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(TRIMSLASH_OBJ) $(LIBS)
  
+@@ -482,7 +486,9 @@ check-progs: all $(CHECK_PROGS) $(CHECK_COMPILE_OBJS) $(CHECK_SYMLINKS)
+ 
+ .PHONY: check
+ check: all $(CHECK_PROGS) $(CHECK_COMPILE_OBJS) $(CHECK_SYMLINKS)
+-	"$(srcdir)/runtests.py" --rsync-bin="`pwd`/rsync$(EXEEXT)" -j $(CHECK_J)
++# z/OS: allow 10 min per test; the 2 GiB deltasum scan in aligned_overflow
++# can exceed the 300s default on a loaded shared CI LPAR.
++	"$(srcdir)/runtests.py" --rsync-bin="`pwd`/rsync$(EXEEXT)" -j $(CHECK_J) --timeout=600
+ 
+ .PHONY: check29
+ check29: all $(CHECK_PROGS) $(CHECK_COMPILE_OBJS) $(CHECK_SYMLINKS)
