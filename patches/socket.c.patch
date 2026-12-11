@@ -1,0 +1,87 @@
+diff --git a/socket.c b/socket.c
+index 1449055..2321e00 100644
+--- a/socket.c
++++ b/socket.c
+@@ -50,6 +50,7 @@ static int sock_exec(const char *prog);
+ static char *shell_quote_connect_host(const char *host);
+ 
+ #define PROXY_BUF_SIZE 1024
++#define PROXY_MAX_HDR_LINES 100
+ 
+ /* Establish a proxy connection on an open socket to a web proxy by using the
+  * CONNECT method.  If proxy_user and proxy_pass are not NULL, they are used to
+@@ -58,6 +59,7 @@ static int establish_proxy_connection(int fd, char *host, int port, char *proxy_
+ {
+ 	char *cp, buffer[PROXY_BUF_SIZE + 1];
+ 	char *authhdr, authbuf[PROXY_BUF_SIZE + 1];
++	int hdr_lines;
+ 	int len;
+ 
+ 	/* Reject control bytes in the host so they can't be smuggled into the
+@@ -99,6 +101,8 @@ static int establish_proxy_connection(int fd, char *host, int port, char *proxy_
+ 
+ 	for (cp = buffer; cp < &buffer[PROXY_BUF_SIZE - 1]; cp++) {
+ 		if (read(fd, cp, 1) != 1) {
++			if (errno == EINTR && connect_timeout < 0)
++				return -1; /* the --contimeout alarm fired */
+ 			rsyserr(FERROR, errno, "failed to read from proxy");
+ 			return -1;
+ 		}
+@@ -127,9 +131,16 @@ static int establish_proxy_connection(int fd, char *host, int port, char *proxy_
+ 		return -1;
+ 	}
+ 	/* throw away the rest of the HTTP header */
++	hdr_lines = 0;
+ 	while (1) {
++		if (++hdr_lines > PROXY_MAX_HDR_LINES) {
++			rprintf(FERROR, "too many proxy response headers\n");
++			return -1;
++		}
+ 		for (cp = buffer; cp < &buffer[PROXY_BUF_SIZE - 1]; cp++) {
+ 			if (read(fd, cp, 1) != 1) {
++				if (errno == EINTR && connect_timeout < 0)
++					return -1; /* the --contimeout alarm fired */
+ 				rsyserr(FERROR, errno,
+ 					"failed to read from proxy");
+ 				return -1;
+@@ -341,6 +352,7 @@ int open_socket_out(char *host, int port, const char *bind_addr, int af_hint)
+ 	char portbuf[10];
+ 	char *h, *cp;
+ 	int proxied = 0;
++	int timed_out;
+ 	char buffer[1024];
+ 	char *proxy_user = NULL, *proxy_pass = NULL;
+ #ifdef SUPPORT_IDN
+@@ -441,17 +453,28 @@ int open_socket_out(char *host, int port, const char *bind_addr, int af_hint)
+ 			s = -1;
+ 		}
+ 
+-		if (connect_timeout > 0)
+-			alarm(0);
+-
+-		if (s < 0)
++		if (s < 0) {
++			if (connect_timeout > 0)
++				alarm(0);
+ 			continue;
++		}
+ 
++		/* Keep the connect alarm armed while we negotiate the proxy CONNECT:
++		 * the whole connect+handshake gets one --contimeout deadline. */
++		timed_out = 0;
+ 		if (proxied && establish_proxy_connection(s, host, port, proxy_user, proxy_pass) != 0) {
++			timed_out = connect_timeout < 0;
++			if (connect_timeout > 0)
++				alarm(0);
+ 			close(s);
+ 			s = -1;
++			if (timed_out)
++				exit_cleanup(RERR_CONTIMEOUT);
+ 			continue;
+ 		}
++
++		if (connect_timeout > 0)
++			alarm(0);
+ 		if (DEBUG_GTE(CONNECT, 2)) {
+ 			char buf[2048];
+ 			if ((error = getnameinfo(res->ai_addr, res->ai_addrlen, buf, sizeof buf, NULL, 0, NI_NUMERICHOST)) != 0)
