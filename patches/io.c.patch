@@ -1,0 +1,15 @@
+diff --git a/io.c b/io.c
+index 7fbd5a6..fcc3bd1 100644
+--- a/io.c
++++ b/io.c
+@@ -755,7 +755,9 @@ static char *perform_io(size_t needed, int flags)
+ 		}
+ 
+ 		/* Only do more filesfrom processing if there is enough room in the out buffer. */
+-		if (ff_forward_fd >= 0 && iobuf.out.size - iobuf.out.len > FILESFROM_BUFLEN*2) {
++		if (ff_forward_fd >= 0
++		 && iobuf.out.len < iobuf.out.size
++		 && iobuf.out.size - iobuf.out.len > FILESFROM_BUFLEN*2) {
+ 			pfds[npfds].fd = ff_forward_fd;
+ 			pfds[npfds].events = POLLIN;
+ 			pfds[npfds].revents = 0;
