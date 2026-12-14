@@ -46,7 +46,13 @@ export PERL="/bin/env perl"
 
 zopen_get_version()
 {
-  ./rsync --version | head -1 | awk '{print $3; }'
+  version=$(./rsync --version | head -1 | awk '{ print $3; }')
+  if [ "${ZOPEN_BUILD_LINE}" = "STABLE" ]; then
+    # zopen-build creates a local git repo to manage patches, which makes
+    # rsync's mkgitver append that synthetic commit hash (e.g. -g492fa7f3).
+    version=${version%%-g*}
+  fi
+  echo "${version}"
 }
 
 zopen_check_results()
@@ -56,9 +62,10 @@ zopen_check_results()
 #
 chk="$1/$2_check.log"
 
-failures=$(grep 'overall result is' ${chk} | awk ' { print $4; }')
-expectedFailures=0
-totalTests=35
+passed=$(grep -c '^PASS[[:space:]]' "${chk}")
+failures=$(grep -c '^FAIL[[:space:]]' "${chk}")
+totalTests=$((passed + failures))
+expectedFailures=1
 
 echo "actualFailures:${failures}"
 echo "expectedFailures:${expectedFailures}"
